@@ -1,0 +1,181 @@
+#include <iostream>
+#include <cmath>
+#include <cstdint>
+#include <ctime>
+#include <sys/time.h>
+
+#include "../bridge/bridge.h"
+#include "../proprietary/robot_specs.h"
+
+#include "driving.h"
+
+#define ticks_per_foot 2400
+
+using namespace SHM_FUNCTIONS;
+
+namespace NEXUS_FRONTEND {
+
+    //Gyroscope driving PD values
+    double bias = 0;
+    double theta = 0;           
+    double target_theta = 0;    
+    int base_speed = 100;
+    double kp = 0.8;  
+
+    double cur_x, cur_y = 0;
+    double cur_theta = 0;
+
+    /// @brief Directly sets the values of the motors on the wheel ports
+    /// @param l Left wheel speed
+    /// @param r Right wheel speed
+    void drive_direct(int l, int r) {
+        if (l > 100) l = 100; if (l < -100) l = -100;
+        if (r > 100) r = 100; if (r < -100) r = -100;
+        
+        
+        mav(LEFT, (int)(15.0 * l));
+        mav(RIGHT, (int)(15.0 * r));
+    }
+
+    /// @brief Calibrates the gyroscope for 200 iterations
+    void calibrate_gyro(){
+        for(int i = 0; i < 200; i++) {
+            bias += gyro_z();
+            msleep(5);
+        }
+        bias /= 200.0;
+
+        std::cout << "Gyroscope calibrated. Bias " << bias << std::endl << std::flush;
+    }
+
+    /// @brief Drives for the set distance.
+    /// @param distance Distance in inches
+    void drive(int distance) {
+        uint32_t last_time = systime();
+        cmpc(LEFT);
+        cmpc(RIGHT);
+        
+        target_theta = theta; 
+
+        double target_ticks = (distance / 12.0) * ticks_per_foot;
+        
+        while(abs((gmpc(LEFT) + gmpc(RIGHT)) / 2) < target_ticks) {
+            uint32_t now = systime();
+            double dt = (now - last_time) / 1000.0; 
+            last_time = now;
+
+            double current_rate = gyro_z() - bias;
+            theta += current_rate * dt;
+
+            double error = theta - target_theta;
+
+            int correction = (int)(error * kp);
+            drive_direct(base_speed + correction, base_speed - correction);
+
+            msleep(1);
+        }
+        drive_direct(0, 0);
+    }
+
+    /// @brief Turns the robot to the target relative position. This is clockwise.
+    /// @param degrees The degrees to turn for.
+    void turn(int degrees) {
+        double current_angle = 0;
+        uint32_t last_time = systime();
+        
+        const double GYRO_SCALE = (250.0 / 512.0) / 4.0; 
+        
+        int direction = (degrees > 0) ? 1 : -1;
+        double target = abs((double)degrees);
+
+        while (abs(current_angle) < target) {
+            uint32_t now = systime();
+            double dt = (now - last_time) / 1000.0;
+            
+            if (dt <= 0) { msleep(1); continue; }
+            last_time = now;
+
+            double dps = (gyro_z() - bias) * GYRO_SCALE;
+            current_angle += dps * dt;
+
+            double traveled = abs(current_angle);
+            double remaining = target - traveled;
+            
+            int speed = 100;
+
+            if (traveled < 15) {
+                speed = (int)(traveled * 5.0 + 25);
+            } 
+            
+            if (remaining < 30) {
+                int decelerate = (int)(remaining * 2.5 + 15);
+                if (decelerate < speed) speed = decelerate;
+            }
+            if (speed > 100) speed = 100;
+            if (speed < 15) speed = 15; 
+
+            drive_direct(speed * direction, -speed * direction);
+        }
+        drive_direct(0, 0);
+    }
+
+    void recenter(){
+        cur_x = 0;
+        cur_y = 0;
+        cur_theta = 0;
+    }
+
+    double normalize_angle(double angle) {
+        while (angle > M_PI) angle -= 2 * M_PI;
+        while (angle < -M_PI) angle += 2 * M_PI;
+        return angle;
+    }
+
+    void goTo(double target_x, double target_y, double target_theta_deg) {
+        double dx = target_x - cur_x;
+        double dy = target_y - cur_y;
+        
+        double distance = std::sqrt(dx*dx + dy*dy);
+        
+        double angle_to_target = std::atan2(dy, dx);
+        
+        double first_turn_rad = normalize_angle(angle_to_target - cur_theta);
+
+        double first_turn_deg = -1 * (first_turn_rad * 180.0 / M_PI);
+        
+        turn(first_turn_deg);
+        cur_theta = angle_to_target;
+        
+        drive(distance);
+        cur_x = target_x;
+        cur_y = target_y;
+        
+        double target_theta_rad = target_theta_deg * (M_PI / 180.0);
+        double final_turn_rad = normalize_angle(target_theta_rad - cur_theta);
+        double final_turn_deg = -1 * (final_turn_rad * 180.0 / M_PI);
+        
+        turn(final_turn_deg);
+        cur_theta = target_theta_rad;
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

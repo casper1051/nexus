@@ -1,0 +1,8 @@
+{
+    "TargetIP": "veil.local",
+    "CPPName": "main.cpp",
+    "User": "user",
+    "SSHPass": "user",
+    "CompilerOutput": "Competition_Code_3A_5A",
+    "UploadPath": "/home/user/Desktop"
+}

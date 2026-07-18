@@ -1,0 +1,15 @@
+
+Diagnostics:
+  Suppress: [
+    "temp_copy_deleted", # ONLY mute the atomic array error you started with
+    "pp_file_not_found"
+  ]
+
+CompileFlags:
+  Add: [
+    # Target ARM64 Linux, but allow fallback to your Mac's local system layout
+    "-target", "aarch64-linux-gnu",   
+    "-mcpu=cortex-a53",               
+    "-std=c++20",                     
+    "-w" # Keeps system header warnings quiet, but catches YOUR code errors
+  ]
