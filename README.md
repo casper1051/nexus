@@ -1,5 +1,7 @@
 # Project Nexus
 
+Notice: This project no longer actively maintained. Head over to (some unreleased repo) for the newer version.
+
 Project Nexus is a framework designed to bring support for Debian Trixie to the KIPR Wombat controller.
 
 Please note that not all softwares are currently present. The repo is still under construction. Please contact me directly if any licenses are misplaced and/or missing.
